@@ -48,15 +48,16 @@ export default async function handler(req, res) {
 
   if (pathname === "/api/feeds") {
     const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+    if (!q) {
+      return res.status(200).json({ ok: true, items: [] });
+    }
     const rawList = await redis.lrange(LIST_KEY, 0, 499);
     let items = rawList.map((item) => (typeof item === "string" ? JSON.parse(item) : item));
-    if (q) {
-      items = items.filter(
-        (i) =>
-          (i.title && i.title.toLowerCase().includes(q)) ||
-          (i.content && i.content.toLowerCase().includes(q))
-      );
-    }
+    items = items.filter(
+      (i) =>
+        (i.title && i.title.toLowerCase().includes(q)) ||
+        (i.content && i.content.toLowerCase().includes(q))
+    );
     return res.status(200).json({ ok: true, items });
   }
 
@@ -72,6 +73,7 @@ export default async function handler(req, res) {
     .search { display: flex; gap: 8px; margin-bottom: 16px; }
     input { flex: 1; padding: 10px 12px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 15px; }
     button { padding: 10px 16px; background: #1677ff; color: #fff; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; }
+    .hint { color: #888; font-size: 14px; }
     .card { background: #fff; padding: 14px 16px; border-radius: 10px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
     .title { font-weight: 600; font-size: 16px; margin-bottom: 6px; }
     .time { font-size: 12px; color: #888; margin-bottom: 8px; }
@@ -81,25 +83,39 @@ export default async function handler(req, res) {
 <body>
   <h2>通知与奖品查询</h2>
   <div class="search">
-    <input id="q" placeholder="输入手机号或关键词，例如 188****8888" onkeydown="if(event.key==='Enter')load()" />
+    <input id="q" placeholder="输入手机号或关键词，例如 4926 或 136****4926" onkeydown="if(event.key==='Enter')load()" />
     <button onclick="load()">查询</button>
   </div>
-  <div id="list">加载中...</div>
+  <div id="list" class="hint">输入手机号或关键词后点击“查询”</div>
   <script>
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
     async function load() {
-      const q = document.getElementById('q').value;
+      const q = document.getElementById('q').value.trim();
+      const box = document.getElementById('list');
+      if (!q) {
+        box.className = 'hint';
+        box.innerHTML = '输入手机号或关键词后点击“查询”';
+        return;
+      }
+      box.className = 'hint';
+      box.innerHTML = '查询中...';
       const res = await fetch('/api/feeds?q=' + encodeURIComponent(q));
       const data = await res.json();
-      const box = document.getElementById('list');
-      if (!data.items || !data.items.length) { box.innerHTML = '<p>暂无匹配记录</p>'; return; }
+      if (!data.items || !data.items.length) {
+        box.className = 'hint';
+        box.innerHTML = '<p>暂无匹配记录</p>';
+        return;
+      }
+      box.className = '';
       box.innerHTML = data.items.map(i => \`
         <div class="card">
-          <div class="title">\${i.title}</div>
-          <div class="time">\${i.received_at}</div>
-          <div class="content">\${i.content}</div>
+          <div class="title">\${esc(i.title)}</div>
+          <div class="time">\${esc(i.received_at)}</div>
+          <div class="content">\${esc(i.content)}</div>
         </div>\`).join('');
     }
-    load();
   </script>
 </body>
 </html>`);
